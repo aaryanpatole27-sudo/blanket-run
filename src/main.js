@@ -1,6 +1,15 @@
 
 import './style.css'
 
+import {
+  authConfigured,
+  completeAuthCallback,
+  signIn,
+  signOut,
+  getAuthState,
+  getAccessToken
+} from './auth.js'
+
 // Local backend URL. We will configure the production URL before deployment.
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:3001'
@@ -8,6 +17,19 @@ const API_BASE_URL =
 // Database records are loaded from the backend.
 let inventory = []
 let requests = []
+
+let authState = {
+  configured: authConfigured,
+  isAuthenticated: false,
+  roles: [],
+  userId: null,
+  email: null
+}
+
+function hasRole(...roles) {
+  return authState.isAuthenticated &&
+    roles.some(role => authState.roles.includes(role))
+}
 
 const app = document.querySelector('#app')
 
@@ -26,22 +48,43 @@ const escapeHTML = value =>
 
 // Common function for communicating with our backend.
 async function apiRequest(path, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...options.headers
+  const method = String(options.method || 'GET').toUpperCase();
+
+  const headers = {
+    ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+    ...options.headers
+  };
+
+  // All POST routes require a verified Cognito access token.
+  if (method === 'POST') {
+    const accessToken = await getAccessToken();
+
+    if (!accessToken) {
+      throw new Error(
+        authConfigured
+          ? 'Please sign in with an authorized account to continue.'
+          : 'Authentication setup is pending. Cognito has not been configured yet.'
+      );
     }
-  })
 
-  const data = await response.json().catch(() => ({}))
-
-  if (!response.ok) {
-    throw new Error(data.message || `Request failed (${response.status})`)
+    headers.Authorization = `Bearer ${accessToken}`;
   }
 
-  return data
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    method,
+    headers
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.message || `Request failed (${response.status})`);
+  }
+
+  return data;
 }
+
 
 // Download inventory and shelter requests from DynamoDB.
 async function loadData() {
@@ -127,13 +170,54 @@ function renderInventory() {
       : '<p class="empty-state">No matching donations found.</p>'
 }
 
+
 function renderRequests() {
   document.querySelector('#request-grid').innerHTML = dataLoading
     ? '<p class="empty-state">Loading shelter requests...</p>'
     : requests.length
       ? requests.map(request => {
-          const status = String(request.status || 'Open')
-          const statusClass = escapeHTML(status.toLowerCase())
+          const status = String(request.status || 'Open');
+          const statusClass = escapeHTML(status.toLowerCase());
+          const id = Number(request.id);
+
+          const canClaim =
+            status === 'Open' && hasRole('Volunteer', 'Admin');
+
+          const isOwner =
+            request.claimedBy === authState.userId;
+
+          const canDeliver =
+            status === 'Assigned' &&
+            (hasRole('Admin') ||
+              (hasRole('Volunteer') && isOwner));
+
+          let actionMarkup = '';
+
+          if (canClaim) {
+            actionMarkup = `
+              <button class="small-button" data-claim="${id}">
+                Claim delivery →
+              </button>
+            `;
+          } else if (canDeliver) {
+            actionMarkup = `
+              <button class="small-button delivered-button" data-deliver="${id}">
+                Mark delivered
+              </button>
+            `;
+          } else if (status === 'Open') {
+            actionMarkup = `
+              <span class="request-action-note">Open for volunteers</span>
+            `;
+          } else if (status === 'Assigned') {
+            actionMarkup = `
+              <span class="request-action-note">Delivery in progress</span>
+            `;
+          } else {
+            actionMarkup = `
+              <span class="delivered-label">✓ Delivered</span>
+            `;
+          }
 
           return `
             <article class="request-card">
@@ -159,22 +243,12 @@ function renderRequests() {
                   <span>pieces needed</span>
                 </strong>
 
-                ${
-                  status === 'Open'
-                    ? `<button class="small-button" data-claim="${Number(request.id)}">
-                        Claim delivery →
-                      </button>`
-                    : status === 'Assigned'
-                      ? `<button class="small-button delivered-button" data-deliver="${Number(request.id)}">
-                          Mark delivered
-                        </button>`
-                      : '<span class="delivered-label">✓ Delivered</span>'
-                }
+                ${actionMarkup}
               </div>
             </article>
-          `
+          `;
         }).join('')
-      : '<p class="empty-state">No shelter requests yet.</p>'
+      : '<p class="empty-state">No shelter requests yet.</p>';
 }
 
 function updateStats() {
@@ -207,9 +281,46 @@ function render() {
           <a href="#requests">Shelter requests</a>
         </nav>
 
-        <button class="primary-button" id="add-donation">
-          + Add donation
+        
+<div class="header-actions">
+  ${hasRole('Donor', 'Admin') ? `
+    <button class="primary-button" id="add-donation">
+      + Add donation
+    </button>
+  ` : ''}
+
+  ${authConfigured
+    ? authState.isAuthenticated
+      ? `
+        <div class="auth-profile">
+          <div class="auth-meta">
+            <span class="auth-email">
+              ${escapeHTML(authState.email || 'Signed in')}
+            </span>
+            <span class="auth-roles">
+              ${authState.roles.length
+                ? authState.roles.map(escapeHTML).join(', ')
+                : 'Awaiting role assignment'}
+            </span>
+          </div>
+          <button class="outline-button" id="auth-sign-out">
+            Sign out
+          </button>
+        </div>
+      `
+      : `
+        <button class="outline-button auth-button" id="auth-sign-in">
+          Sign in / Register
         </button>
+      `
+    : `
+      <span class="auth-setup-note">
+        Sign-in setup pending
+      </span>
+    `
+  }
+</div>
+
       </header>
 
       <main>
@@ -282,9 +393,11 @@ function render() {
               <p>Every blanket and jacket can make a difference.</p>
             </div>
 
+           ${hasRole('Donor', 'Admin') ? `
             <button class="outline-button" id="add-donation-2">
-              + Record donation
+                  + Record donation
             </button>
+                  ` : ''}
           </div>
 
           <div class="filters">
@@ -319,9 +432,11 @@ function render() {
               <p>Claim a delivery and help get essentials to a shelter.</p>
             </div>
 
-            <button class="outline-button" id="new-request">
-              + New shelter request
-            </button>
+            ${hasRole('ShelterStaff', 'Admin') ? `
+  <button class="outline-button" id="new-request">
+    + New shelter request
+  </button>
+` : ''}
           </div>
 
           <div class="request-grid" id="request-grid"></div>
@@ -374,9 +489,25 @@ function render() {
     button.addEventListener('click', () => openForm('donation'))
   })
 
-  document.querySelector('#new-request').addEventListener('click', () => {
-    openForm('request')
-  })
+  document.querySelector('#new-request')?.addEventListener('click', () => {
+  openForm('request')
+})
+
+document.querySelector('#auth-sign-in')?.addEventListener('click', async () => {
+  try {
+    await signIn()
+  } catch (error) {
+    showToast(error.message || 'Unable to start sign-in.')
+  }
+})
+
+document.querySelector('#auth-sign-out')?.addEventListener('click', async () => {
+  try {
+    await signOut()
+  } catch (error) {
+    showToast(error.message || 'Unable to sign out.')
+  }
+})
 
   document.querySelectorAll('[data-claim]').forEach(button => {
     button.addEventListener('click', () => {
@@ -588,13 +719,35 @@ function openForm(type) {
 }
 
 // Render the existing page immediately, then load real database records.
-render()
+async function initializeApp() {
+  let authError = null;
 
-loadData().catch(error => {
-  dataLoading = false
-  render()
+  try {
+    await completeAuthCallback();
+  } catch (error) {
+    authError = error.message;
+  }
 
-  showToast(
-    `Unable to connect to Blanket Run API: ${error.message}`
-  )
-})
+  try {
+    authState = await getAuthState();
+  } catch (error) {
+    authError = authError || error.message;
+  }
+
+  render();
+
+  if (authError) {
+    showToast(`Authentication error: ${authError}`);
+  }
+
+  loadData().catch(error => {
+    dataLoading = false;
+    render();
+
+    showToast(
+      `Unable to connect to Blanket Run API: ${error.message}`
+    );
+  });
+}
+
+initializeApp();

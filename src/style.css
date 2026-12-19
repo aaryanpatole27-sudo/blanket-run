@@ -144,3 +144,74 @@ footer .brand-mark { width: 27px; height: 27px; font-size: 16px; }
   footer { align-items: start; flex-direction: column; gap: 14px; }
   .modal-form { padding: 27px 22px; }
 }
+
+/* Authentication controls */
+.header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.auth-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.auth-meta {
+  display: grid;
+  gap: 3px;
+  text-align: right;
+}
+
+.auth-email {
+  color: #244833;
+  font-size: 11px;
+  font-weight: 700;
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-roles {
+  color: #9a754c;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.auth-button,
+.auth-profile .outline-button {
+  white-space: nowrap;
+}
+
+.auth-setup-note {
+  color: #9a754c;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.request-action-note {
+  color: #758477;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .header-actions {
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+
+  .auth-profile {
+    gap: 7px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .auth-email {
+    max-width: 100px;
+  }
+}

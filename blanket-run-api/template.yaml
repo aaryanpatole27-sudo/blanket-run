@@ -2,7 +2,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 
-Description: Blanket Run serverless backend
+Description: Blanket Run serverless backend with Cognito authentication
 
 Globals:
   Function:
@@ -12,7 +12,7 @@ Globals:
 
 Resources:
 
-  # Local and cloud database table definitions
+  # DynamoDB tables
   BlanketRunInventoryTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -37,11 +37,131 @@ Resources:
         - AttributeName: id
           KeyType: HASH
 
-  # HTTP API
+  # Cognito User Pool
+  BlanketRunUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: blanket-run-users
+      UserPoolTier: LITE
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: false
+      MfaConfiguration: "OFF"
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          RequireUppercase: true
+
+  # Cognito groups
+  BlanketRunDonorGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: Donor
+      Description: Users permitted to add donations
+      UserPoolId: !Ref BlanketRunUserPool
+
+  BlanketRunShelterStaffGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: ShelterStaff
+      Description: Users permitted to create shelter requests
+      UserPoolId: !Ref BlanketRunUserPool
+
+  BlanketRunVolunteerGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: Volunteer
+      Description: Users permitted to claim and complete deliveries
+      UserPoolId: !Ref BlanketRunUserPool
+
+  BlanketRunAdminGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: Admin
+      Description: Trusted application administrators
+      UserPoolId: !Ref BlanketRunUserPool
+
+  # Custom API authorization scope
+  BlanketRunApiResourceServer:
+    Type: AWS::Cognito::UserPoolResourceServer
+    Properties:
+      UserPoolId: !Ref BlanketRunUserPool
+      Identifier: blanket-run-api
+      Name: Blanket Run API
+      Scopes:
+        - ScopeName: access
+          ScopeDescription: Access protected Blanket Run API operations
+
+  # Public browser application client
+  BlanketRunUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    DependsOn:
+      - BlanketRunApiResourceServer
+    Properties:
+      UserPoolId: !Ref BlanketRunUserPool
+      ClientName: BlanketRunWebClient
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows:
+        - code
+      AllowedOAuthScopes:
+        - openid
+        - email
+        - profile
+        - blanket-run-api/access
+
+      SupportedIdentityProviders:
+        - COGNITO
+
+      CallbackURLs:
+        - http://localhost:5173/
+      LogoutURLs:
+        - http://localhost:5173/
+
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 30
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
+
+  # Cognito Classic Hosted UI domain (Lite compatible)
+  BlanketRunCognitoDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Sub blanket-run-${AWS::AccountId}
+      UserPoolId: !Ref BlanketRunUserPool
+      ManagedLoginVersion: 1
+
+  # HTTP API with JWT authorizer
   BlanketRunHttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: '$default'
+      Auth:
+        Authorizers:
+          CognitoJwtAuthorizer:
+            IdentitySource: "$request.header.Authorization"
+            JwtConfiguration:
+              audience:
+                - !Ref BlanketRunUserPoolClient
+              issuer: !Sub
+                - https://cognito-idp.${AWS::Region}.amazonaws.com/${PoolId}
+                - PoolId: !Ref BlanketRunUserPool
 
   # Main Lambda function
   BlanketRunFunction:
@@ -49,12 +169,12 @@ Resources:
     Properties:
       CodeUri: hello-world/
       Handler: app.lambdaHandler
+
       Environment:
         Variables:
           INVENTORY_TABLE: !Ref BlanketRunInventoryTable
           REQUESTS_TABLE: !Ref BlanketRunRequestsTable
 
-      # Only the DynamoDB actions required by our backend
       Policies:
         - PolicyName: BlanketRunTableAccess
           PolicyDocument:
@@ -110,6 +230,10 @@ Resources:
             Path: /inventory
             Method: POST
             PayloadFormatVersion: '2.0'
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+              AuthorizationScopes:
+                - blanket-run-api/access
 
         GetRequests:
           Type: HttpApi
@@ -126,6 +250,10 @@ Resources:
             Path: /requests
             Method: POST
             PayloadFormatVersion: '2.0'
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+              AuthorizationScopes:
+                - blanket-run-api/access
 
         ClaimRequest:
           Type: HttpApi
@@ -134,6 +262,10 @@ Resources:
             Path: /requests/{id}/claim
             Method: POST
             PayloadFormatVersion: '2.0'
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+              AuthorizationScopes:
+                - blanket-run-api/access
 
         MarkDelivered:
           Type: HttpApi
@@ -142,8 +274,12 @@ Resources:
             Path: /requests/{id}/delivered
             Method: POST
             PayloadFormatVersion: '2.0'
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+              AuthorizationScopes:
+                - blanket-run-api/access
 
-        # Explicit preflight routes for browser CORS
+        # Public browser preflight routes
         OptionsInventory:
           Type: HttpApi
           Properties:
@@ -173,6 +309,25 @@ Resources:
             Method: OPTIONS
 
 Outputs:
+
   BlanketRunApiUrl:
     Description: Blanket Run HTTP API endpoint
-    Value: !Sub 'https://${BlanketRunHttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+    Value: !Sub https://${BlanketRunHttpApi}.execute-api.${AWS::Region}.amazonaws.com
+
+  BlanketRunUserPoolId:
+    Description: Cognito User Pool ID
+    Value: !Ref BlanketRunUserPool
+
+  BlanketRunUserPoolClientId:
+    Description: Cognito public application client ID
+    Value: !Ref BlanketRunUserPoolClient
+
+  BlanketRunCognitoDomainUrl:
+    Description: Cognito Classic Hosted UI domain
+    Value: !Sub https://${BlanketRunCognitoDomain}.auth.${AWS::Region}.amazoncognito.com
+
+  BlanketRunCognitoIssuer:
+    Description: Cognito JWT issuer
+    Value: !Sub
+      - https://cognito-idp.${AWS::Region}.amazonaws.com/${PoolId}
+      - PoolId: !Ref BlanketRunUserPool

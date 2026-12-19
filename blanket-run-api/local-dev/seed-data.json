@@ -1,0 +1,150 @@
+{
+    "BlanketRunInventory":  [
+                                {
+                                    "PutRequest":  {
+                                                       "Item":  {
+                                                                    "id":  {
+                                                                               "N":  "1"
+                                                                           },
+                                                                    "name":  {
+                                                                                 "S":  "Warm winter blankets"
+                                                                             },
+                                                                    "location":  {
+                                                                                     "S":  "Pune Central Collection"
+                                                                                 },
+                                                                    "quantity":  {
+                                                                                     "N":  "42"
+                                                                                 },
+                                                                    "date":  {
+                                                                                 "S":  "Today"
+                                                                             },
+                                                                    "category":  {
+                                                                                     "S":  "Blankets"
+                                                                                 }
+                                                                }
+                                                   }
+                                },
+                                {
+                                    "PutRequest":  {
+                                                       "Item":  {
+                                                                    "id":  {
+                                                                               "N":  "2"
+                                                                           },
+                                                                    "name":  {
+                                                                                 "S":  "Winter jackets"
+                                                                             },
+                                                                    "location":  {
+                                                                                     "S":  "Aundh Donation Centre"
+                                                                                 },
+                                                                    "quantity":  {
+                                                                                     "N":  "28"
+                                                                                 },
+                                                                    "date":  {
+                                                                                 "S":  "Today"
+                                                                             },
+                                                                    "category":  {
+                                                                                     "S":  "Jackets"
+                                                                                 }
+                                                                }
+                                                   }
+                                },
+                                {
+                                    "PutRequest":  {
+                                                       "Item":  {
+                                                                    "id":  {
+                                                                               "N":  "3"
+                                                                           },
+                                                                    "name":  {
+                                                                                 "S":  "Thermal blankets"
+                                                                             },
+                                                                    "location":  {
+                                                                                     "S":  "Shivajinagar Collection"
+                                                                                 },
+                                                                    "quantity":  {
+                                                                                     "N":  "16"
+                                                                                 },
+                                                                    "date":  {
+                                                                                 "S":  "Yesterday"
+                                                                             },
+                                                                    "category":  {
+                                                                                     "S":  "Blankets"
+                                                                                 }
+                                                                }
+                                                   }
+                                }
+                            ],
+    "BlanketRunRequests":  [
+                               {
+                                   "PutRequest":  {
+                                                      "Item":  {
+                                                                   "id":  {
+                                                                              "N":  "101"
+                                                                          },
+                                                                   "quantity":  {
+                                                                                    "N":  "12"
+                                                                                },
+                                                                   "status":  {
+                                                                                  "S":  "Open"
+                                                                              },
+                                                                   "location":  {
+                                                                                    "S":  "Pune"
+                                                                                },
+                                                                   "category":  {
+                                                                                    "S":  "Blankets"
+                                                                                },
+                                                                   "shelter":  {
+                                                                                   "S":  "Hope Community Shelter"
+                                                                               }
+                                                               }
+                                                  }
+                               },
+                               {
+                                   "PutRequest":  {
+                                                      "Item":  {
+                                                                   "id":  {
+                                                                              "N":  "102"
+                                                                          },
+                                                                   "quantity":  {
+                                                                                    "N":  "8"
+                                                                                },
+                                                                   "status":  {
+                                                                                  "S":  "Open"
+                                                                              },
+                                                                   "location":  {
+                                                                                    "S":  "Aundh"
+                                                                                },
+                                                                   "category":  {
+                                                                                    "S":  "Jackets"
+                                                                                },
+                                                                   "shelter":  {
+                                                                                   "S":  "Sunrise Care Home"
+                                                                               }
+                                                               }
+                                                  }
+                               },
+                               {
+                                   "PutRequest":  {
+                                                      "Item":  {
+                                                                   "id":  {
+                                                                              "N":  "103"
+                                                                          },
+                                                                   "quantity":  {
+                                                                                    "N":  "6"
+                                                                                },
+                                                                   "status":  {
+                                                                                  "S":  "Assigned"
+                                                                              },
+                                                                   "location":  {
+                                                                                    "S":  "Shivajinagar"
+                                                                                },
+                                                                   "category":  {
+                                                                                    "S":  "Blankets"
+                                                                                },
+                                                                   "shelter":  {
+                                                                                   "S":  "Helping Hands Centre"
+                                                                               }
+                                                               }
+                                                  }
+                               }
+                           ]
+}

@@ -1,0 +1,178 @@
+
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+
+Description: Blanket Run serverless backend
+
+Globals:
+  Function:
+    Runtime: nodejs24.x
+    Timeout: 10
+    MemorySize: 256
+
+Resources:
+
+  # Local and cloud database table definitions
+  BlanketRunInventoryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: BlanketRunInventory
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: N
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+  BlanketRunRequestsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: BlanketRunRequests
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: N
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+  # HTTP API
+  BlanketRunHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: '$default'
+
+  # Main Lambda function
+  BlanketRunFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: hello-world/
+      Handler: app.lambdaHandler
+      Environment:
+        Variables:
+          INVENTORY_TABLE: !Ref BlanketRunInventoryTable
+          REQUESTS_TABLE: !Ref BlanketRunRequestsTable
+
+      # Only the DynamoDB actions required by our backend
+      Policies:
+        - PolicyName: BlanketRunTableAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:Scan
+                Resource:
+                  - !GetAtt BlanketRunInventoryTable.Arn
+                  - !GetAtt BlanketRunRequestsTable.Arn
+
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                Resource:
+                  - !GetAtt BlanketRunInventoryTable.Arn
+                  - !GetAtt BlanketRunRequestsTable.Arn
+
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                Resource: !GetAtt BlanketRunRequestsTable.Arn
+
+              - Effect: Allow
+                Action:
+                  - dynamodb:UpdateItem
+                Resource:
+                  - !GetAtt BlanketRunInventoryTable.Arn
+                  - !GetAtt BlanketRunRequestsTable.Arn
+
+              - Effect: Allow
+                Action:
+                  - dynamodb:TransactWriteItems
+                Resource:
+                  - !GetAtt BlanketRunInventoryTable.Arn
+                  - !GetAtt BlanketRunRequestsTable.Arn
+
+      Events:
+
+        GetInventory:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /inventory
+            Method: GET
+            PayloadFormatVersion: '2.0'
+
+        AddInventory:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /inventory
+            Method: POST
+            PayloadFormatVersion: '2.0'
+
+        GetRequests:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /requests
+            Method: GET
+            PayloadFormatVersion: '2.0'
+
+        AddRequest:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /requests
+            Method: POST
+            PayloadFormatVersion: '2.0'
+
+        ClaimRequest:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /requests/{id}/claim
+            Method: POST
+            PayloadFormatVersion: '2.0'
+
+        MarkDelivered:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /requests/{id}/delivered
+            Method: POST
+            PayloadFormatVersion: '2.0'
+
+        # Explicit preflight routes for browser CORS
+        OptionsInventory:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /inventory
+            Method: OPTIONS
+
+        OptionsRequests:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /requests
+            Method: OPTIONS
+
+        OptionsClaim:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /requests/{id}/claim
+            Method: OPTIONS
+
+        OptionsDelivered:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /requests/{id}/delivered
+            Method: OPTIONS
+
+Outputs:
+  BlanketRunApiUrl:
+    Description: Blanket Run HTTP API endpoint
+    Value: !Sub 'https://${BlanketRunHttpApi}.execute-api.${AWS::Region}.amazonaws.com'

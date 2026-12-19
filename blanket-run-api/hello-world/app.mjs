@@ -61,6 +61,63 @@ function response(statusCode, data) {
   };
 }
 
+
+// Read user identity and roles from verified API Gateway JWT claims.
+function getAuthenticatedUser(event) {
+  const claims = event.requestContext?.authorizer?.jwt?.claims;
+
+  if (!claims || typeof claims.sub !== "string" || !claims.sub) {
+    throw new HttpError(
+      401,
+      "Authentication required. Please log in."
+    );
+  }
+
+  const rawGroups = claims["cognito:groups"];
+
+  let roles = [];
+
+  if (Array.isArray(rawGroups)) {
+    roles = rawGroups;
+  } else if (typeof rawGroups === "string") {
+    try {
+      const parsed = JSON.parse(rawGroups);
+      roles = Array.isArray(parsed)
+        ? parsed
+        : rawGroups.split(",");
+    } catch {
+      roles = rawGroups.split(",");
+    }
+  }
+
+  return {
+    userId: claims.sub,
+    roles: roles
+      .filter(role => typeof role === "string")
+      .map(role => role.trim())
+      .filter(Boolean)
+  };
+}
+
+// Check whether the authenticated user has permission.
+function requireRole(event, allowedRoles) {
+  const user = getAuthenticatedUser(event);
+
+  const hasPermission = allowedRoles.some(role =>
+    user.roles.includes(role)
+  );
+
+  if (!hasPermission) {
+    throw new HttpError(
+      403,
+      "You do not have permission to perform this action."
+    );
+  }
+
+  return user;
+}
+
+
 function readBody(event) {
   if (!event.body) return {};
 
@@ -236,7 +293,7 @@ async function addRequest(event) {
   });
 }
 
-async function claimRequest(id) {
+async function claimRequest(id, userId) {
   const requestId = Number(id);
 
   if (!Number.isSafeInteger(requestId) || requestId <= 0) {
@@ -338,8 +395,8 @@ async function claimRequest(id) {
       TableName: REQUESTS_TABLE,
       Key: { id: requestId },
 
-      UpdateExpression:
-        "SET #status = :assigned, claimedAt = :claimedAt",
+     UpdateExpression:
+      "SET #status = :assigned, claimedAt = :claimedAt, claimedBy = :claimedBy",
 
       ConditionExpression:
         "#status = :open",
@@ -351,7 +408,8 @@ async function claimRequest(id) {
       ExpressionAttributeValues: {
         ":open": "Open",
         ":assigned": "Assigned",
-        ":claimedAt": claimedAt
+        ":claimedAt": claimedAt,
+        ":claimedBy": userId
       }
     }
   });
@@ -379,14 +437,15 @@ async function claimRequest(id) {
   return response(200, {
     message: "Delivery claimed successfully.",
     request: {
-      ...request,
-      status: "Assigned",
-      claimedAt
-    }
+  ...request,
+  status: "Assigned",
+  claimedAt,
+  claimedBy: userId
+}
   });
 }
 
-async function markDelivered(id) {
+async function markDelivered(id, user) {
   const requestId = Number(id);
 
   if (!Number.isSafeInteger(requestId) || requestId <= 0) {
@@ -405,11 +464,21 @@ async function markDelivered(id) {
   }
 
   if (existing.Item.status !== "Assigned") {
-    throw new HttpError(
-      409,
-      "Only assigned deliveries can be marked delivered."
-    );
-  }
+  throw new HttpError(
+    409,
+    "Only assigned deliveries can be marked delivered."
+  );
+}
+
+// Only the volunteer who claimed the delivery or an Admin can complete it.
+const isAdmin = user.roles.includes("Admin");
+
+if (!isAdmin && existing.Item.claimedBy !== user.userId) {
+  throw new HttpError(
+    403,
+    "Only the volunteer who claimed this delivery can mark it delivered."
+  );
+}
 
   const deliveredAt = new Date().toISOString();
 
@@ -422,19 +491,20 @@ async function markDelivered(id) {
         UpdateExpression:
           "SET #status = :delivered, deliveredAt = :deliveredAt",
 
-        ConditionExpression:
-          "#status = :assigned",
+        ConditionExpression: isAdmin
+          ? "#status = :assigned"
+          : "#status = :assigned AND claimedBy = :claimedBy",
 
         ExpressionAttributeNames: {
           "#status": "status"
         },
 
         ExpressionAttributeValues: {
-          ":assigned": "Assigned",
+         ":assigned": "Assigned",
           ":delivered": "Delivered",
-          ":deliveredAt": deliveredAt
-        },
-
+         ":deliveredAt": deliveredAt,
+        ...(!isAdmin && { ":claimedBy": user.userId })
+},
         ReturnValues: "ALL_NEW"
       })
     );
@@ -480,33 +550,36 @@ export const lambdaHandler = async (event) => {
     }
 
     if (method === "POST" && path === "/inventory") {
-      return await addDonation(event);
-    }
+  requireRole(event, ["Donor", "Admin"]);
+  return await addDonation(event);
+}
 
     if (method === "GET" && path === "/requests") {
       return await getRequests();
     }
 
     if (method === "POST" && path === "/requests") {
-      return await addRequest(event);
-    }
+  requireRole(event, ["ShelterStaff", "Admin"]);
+  return await addRequest(event);
+}
 
     const claimMatch = path.match(
       /^\/requests\/(\d+)\/claim$/
     );
 
     if (method === "POST" && claimMatch) {
-      return await claimRequest(claimMatch[1]);
-    }
+  const user = requireRole(event, ["Volunteer", "Admin"]);
+  return await claimRequest(claimMatch[1], user.userId);
+}
 
     const deliveredMatch = path.match(
       /^\/requests\/(\d+)\/delivered$/
     );
 
     if (method === "POST" && deliveredMatch) {
-      return await markDelivered(deliveredMatch[1]);
-    }
-
+  const user = requireRole(event, ["Volunteer", "Admin"]);
+  return await markDelivered(deliveredMatch[1], user);
+}
     return response(404, {
       message: "API route not found."
     });

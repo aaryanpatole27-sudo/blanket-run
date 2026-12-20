@@ -33,3 +33,5 @@ dist-ssr
 aws-credentials*
 # AWS SAM generated build files
 .aws-sam/
+blanket-run-source.zip
+blanket-run-source-only.zip

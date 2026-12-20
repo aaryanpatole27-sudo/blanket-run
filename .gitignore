@@ -31,3 +31,5 @@ dist-ssr
 # AWS credentials
 .aws/
 aws-credentials*
+# AWS SAM generated build files
+.aws-sam/

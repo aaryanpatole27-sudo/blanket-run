@@ -10,6 +10,12 @@ Globals:
     Timeout: 10
     MemorySize: 256
 
+Parameters:
+  FrontendOrigin:
+    Type: String
+    Default: http://localhost:5173
+    Description: Allowed frontend origin for browser API requests
+
 Resources:
 
   # DynamoDB tables
@@ -152,6 +158,23 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: '$default'
+      DefinitionBody:
+        openapi: '3.0.1'
+        info:
+          title: Blanket Run API
+          version: '1.0'
+        paths: {}
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref FrontendOrigin
+        AllowHeaders:
+          - authorization
+          - content-type
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        MaxAge: 600
       Auth:
         Authorizers:
           CognitoJwtAuthorizer:
@@ -172,6 +195,7 @@ Resources:
 
       Environment:
         Variables:
+          CORS_ALLOWED_ORIGIN: !Ref FrontendOrigin
           INVENTORY_TABLE: !Ref BlanketRunInventoryTable
           REQUESTS_TABLE: !Ref BlanketRunRequestsTable
 
@@ -278,35 +302,6 @@ Resources:
               Authorizer: CognitoJwtAuthorizer
               AuthorizationScopes:
                 - blanket-run-api/access
-
-        # Public browser preflight routes
-        OptionsInventory:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref BlanketRunHttpApi
-            Path: /inventory
-            Method: OPTIONS
-
-        OptionsRequests:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref BlanketRunHttpApi
-            Path: /requests
-            Method: OPTIONS
-
-        OptionsClaim:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref BlanketRunHttpApi
-            Path: /requests/{id}/claim
-            Method: OPTIONS
-
-        OptionsDelivered:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref BlanketRunHttpApi
-            Path: /requests/{id}/delivered
-            Method: OPTIONS
 
 Outputs:
 

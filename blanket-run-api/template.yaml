@@ -199,43 +199,42 @@ Resources:
           INVENTORY_TABLE: !Ref BlanketRunInventoryTable
           REQUESTS_TABLE: !Ref BlanketRunRequestsTable
 
+      
       Policies:
-        - PolicyName: BlanketRunTableAccess
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - dynamodb:Scan
-                Resource:
-                  - !GetAtt BlanketRunInventoryTable.Arn
-                  - !GetAtt BlanketRunRequestsTable.Arn
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:Scan
+              Resource:
+                - !GetAtt BlanketRunInventoryTable.Arn
+                - !GetAtt BlanketRunRequestsTable.Arn
 
-              - Effect: Allow
-                Action:
-                  - dynamodb:PutItem
-                Resource:
-                  - !GetAtt BlanketRunInventoryTable.Arn
-                  - !GetAtt BlanketRunRequestsTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem
+              Resource:
+                - !GetAtt BlanketRunInventoryTable.Arn
+                - !GetAtt BlanketRunRequestsTable.Arn
 
-              - Effect: Allow
-                Action:
-                  - dynamodb:GetItem
-                Resource: !GetAtt BlanketRunRequestsTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+              Resource: !GetAtt BlanketRunRequestsTable.Arn
 
-              - Effect: Allow
-                Action:
-                  - dynamodb:UpdateItem
-                Resource:
-                  - !GetAtt BlanketRunInventoryTable.Arn
-                  - !GetAtt BlanketRunRequestsTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:UpdateItem
+              Resource:
+                - !GetAtt BlanketRunInventoryTable.Arn
+                - !GetAtt BlanketRunRequestsTable.Arn
 
-              - Effect: Allow
-                Action:
-                  - dynamodb:TransactWriteItems
-                Resource:
-                  - !GetAtt BlanketRunInventoryTable.Arn
-                  - !GetAtt BlanketRunRequestsTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:TransactWriteItems
+              Resource:
+                - !GetAtt BlanketRunInventoryTable.Arn
+                - !GetAtt BlanketRunRequestsTable.Arn
 
       Events:
 
